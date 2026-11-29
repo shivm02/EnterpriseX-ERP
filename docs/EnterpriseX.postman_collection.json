@@ -1,0 +1,73 @@
+{
+  "info": {
+    "name": "EnterpriseX ERP API Collection",
+    "description": "Assessment 13 Postman collection covering Core Express API and FastAPI Finance/Reporting endpoints.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "apiBaseUrl", "value": "http://localhost:4000/api/v1" },
+    { "key": "financeBaseUrl", "value": "http://localhost:8000/api/v1" },
+    { "key": "jwtToken", "value": "REPLACE_WITH_ACCESS_TOKEN" },
+    { "key": "internalToken", "value": "dev-internal-token" }
+  ],
+  "item": [
+    {
+      "name": "Health - Express API Readiness",
+      "request": { "method": "GET", "url": "http://localhost:4000/health/ready" }
+    },
+    {
+      "name": "Finance - List Chart of Accounts",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}" }],
+        "url": "{{apiBaseUrl}}/finance/accounts?limit=50&offset=0"
+      }
+    },
+    {
+      "name": "Workflow - Execute Purchase-to-Pay Saga",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{jwtToken}}" },
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "p2p-demo-001" }
+        ],
+        "url": "{{apiBaseUrl}}/workflows/p2p",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"poNumber\":\"PO-2026-0042\",\"grnNumber\":\"GRN-2026-0042\",\"invoiceNumber\":\"AP-2026-0042\",\"externalInvoiceRef\":\"VEND-9981\",\"quantity\":10,\"unitCost\":250.00}"
+        }
+      }
+    },
+    {
+      "name": "FastAPI - Validate Balanced Journal",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Internal-Token", "value": "{{internalToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{financeBaseUrl}}/finance/validate-journal",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"entry_number\":\"JE-001\",\"entry_date\":\"2026-11-29\",\"period_code\":\"2026-11\",\"period_status\":\"OPEN\",\"accounts\":[{\"account_code\":\"1400\",\"account_name\":\"Inventory\",\"account_type\":\"ASSET\"},{\"account_code\":\"2100\",\"account_name\":\"GRNI\",\"account_type\":\"LIABILITY\"}],\"lines\":[{\"line_number\":1,\"account_code\":\"1400\",\"debit\":\"1000.00\"},{\"line_number\":2,\"account_code\":\"2100\",\"credit\":\"1000.00\"}]}"
+        }
+      }
+    },
+    {
+      "name": "FastAPI - Consolidated Business Report",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Internal-Token", "value": "{{internalToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{financeBaseUrl}}/reports/consolidated",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"organization_code\":\"EX-CORP\",\"period_code\":\"2026-11\",\"revenue\":\"1250000.00\",\"cogs\":\"710000.00\",\"operating_expenses\":\"240000.00\",\"accounts_receivable\":\"185000.00\",\"accounts_payable\":\"112000.00\",\"inventory_value\":\"320000.00\",\"cash_balance\":\"490000.00\",\"po_count\":120,\"po_on_time_count\":114,\"so_count\":210,\"so_fulfilled_count\":203}"
+        }
+      }
+    }
+  ]
+}
