@@ -4,7 +4,11 @@ import helmet from "helmet";
 import { env } from "./config/env";
 import { pool } from "./db/pool";
 import { authenticate, authorize, requestIdMiddleware, safeErrorHandler } from "./middleware/security";
+import { requireIdempotencyKey } from "./middleware/idempotency";
+import { authRouter } from "./modules/auth/router";
+import { domainRouters } from "./modules/domainRouters";
 import { executePurchaseToPaySaga } from "./modules/workflows/p2pSaga";
+import { executeOrderToCashSaga } from "./modules/workflows/o2cSaga";
 import { integrations, verifyVendorWebhookSignature } from "./modules/integrations/adapters";
 
 export function createApp() {
@@ -32,7 +36,11 @@ export function createApp() {
   });
   app.get("/metrics", (_req, res) => res.json(metrics));
 
-  // --- Finance: Chart of Accounts & Trial Balance ---
+  // --- Auth & Domain Module Routers (Assessment 02) ---
+  app.use("/api/v1/auth", authRouter);
+  app.use("/api/v1", domainRouters);
+
+  // --- Finance: Chart of Accounts ---
   app.get(
     "/api/v1/finance/accounts",
     authenticate,
@@ -56,7 +64,7 @@ export function createApp() {
     }
   );
 
-  // --- Procurement: Purchase Orders & Approval ---
+  // --- Procurement: Purchase Orders ---
   app.get(
     "/api/v1/procurement/purchase-orders",
     authenticate,
@@ -78,10 +86,11 @@ export function createApp() {
     }
   );
 
-  // --- Workflows: Transactional Purchase-to-Pay Saga (Assessment 07 & Capstone) ---
+  // --- Workflows: Purchase-to-Pay & Order-to-Cash Sagas (Assessment 07 & Capstone) ---
   app.post(
     "/api/v1/workflows/p2p",
     authenticate,
+    requireIdempotencyKey,
     authorize({
       moduleName: "procurement",
       action: "approve",
@@ -102,8 +111,35 @@ export function createApp() {
           actorUserId: req.auth!.userId,
           requestId: req.requestId,
         });
-        const statusCode = result.status === "COMPLETED" ? 201 : 409;
-        res.status(statusCode).json({ data: result });
+        res.status(result.status === "COMPLETED" ? 201 : 409).json({ data: result });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  app.post(
+    "/api/v1/workflows/o2c",
+    authenticate,
+    requireIdempotencyKey,
+    authorize({
+      moduleName: "sales",
+      action: "write",
+      getResourceScope: (req) => ({
+        organizationId: req.body.organizationId,
+        branchId: req.body.branchId,
+        warehouseId: req.body.warehouseId,
+      }),
+    }),
+    async (req, res, next) => {
+      try {
+        const result = await executeOrderToCashSaga({
+          ...req.body,
+          organizationId: req.auth!.organizationId,
+          actorUserId: req.auth!.userId,
+          requestId: req.requestId,
+        });
+        res.status(result.status === "COMPLETED" ? 201 : 409).json({ data: result });
       } catch (err) {
         next(err);
       }

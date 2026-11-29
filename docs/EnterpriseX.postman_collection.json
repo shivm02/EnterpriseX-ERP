@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "EnterpriseX ERP API Collection",
-    "description": "Assessment 13 Postman collection covering Core Express API and FastAPI Finance/Reporting endpoints.",
+    "name": "EnterpriseX ERP Complete API Collection",
+    "description": "Assessment 13 Postman collection covering Auth, Finance, Procurement, Inventory, Sales, Payments, Approvals, P2P & O2C Sagas, Integrations, Reporting, and Incident Diagnostics.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -11,33 +11,65 @@
     { "key": "internalToken", "value": "dev-internal-token" }
   ],
   "item": [
+    { "name": "Health - Express API Readiness", "request": { "method": "GET", "url": "http://localhost:4000/health/ready" } },
     {
-      "name": "Health - Express API Readiness",
-      "request": { "method": "GET", "url": "http://localhost:4000/health/ready" }
-    },
-    {
-      "name": "Finance - List Chart of Accounts",
+      "name": "Auth - Login",
       "request": {
-        "method": "GET",
-        "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}" }],
-        "url": "{{apiBaseUrl}}/finance/accounts?limit=50&offset=0"
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{apiBaseUrl}}/auth/login",
+        "body": { "mode": "raw", "raw": "{\"email\":\"admin@enterprisex.local\",\"password\":\"ChangeMe!123\"}" }
       }
     },
     {
-      "name": "Workflow - Execute Purchase-to-Pay Saga",
+      "name": "Finance - List Chart of Accounts",
+      "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}" }], "url": "{{apiBaseUrl}}/finance/accounts?limit=50&offset=0" }
+    },
+    {
+      "name": "Vendors - List Vendors",
+      "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}" }], "url": "{{apiBaseUrl}}/vendors" }
+    },
+    {
+      "name": "Workflow - Execute P2P Saga",
       "request": {
         "method": "POST",
         "header": [
           { "key": "Authorization", "value": "Bearer {{jwtToken}}" },
           { "key": "Content-Type", "value": "application/json" },
-          { "key": "Idempotency-Key", "value": "p2p-demo-001" }
+          { "key": "Idempotency-Key", "value": "p2p-demo-0001" }
         ],
         "url": "{{apiBaseUrl}}/workflows/p2p",
-        "body": {
-          "mode": "raw",
-          "raw": "{\"poNumber\":\"PO-2026-0042\",\"grnNumber\":\"GRN-2026-0042\",\"invoiceNumber\":\"AP-2026-0042\",\"externalInvoiceRef\":\"VEND-9981\",\"quantity\":10,\"unitCost\":250.00}"
-        }
+        "body": { "mode": "raw", "raw": "{\"poNumber\":\"PO-2026-0042\",\"grnNumber\":\"GRN-2026-0042\",\"invoiceNumber\":\"AP-2026-0042\",\"externalInvoiceRef\":\"VEND-9981\",\"quantity\":10,\"unitCost\":250.00}" }
       }
+    },
+    {
+      "name": "Workflow - Execute O2C Saga",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{jwtToken}}" },
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "o2c-demo-0001" }
+        ],
+        "url": "{{apiBaseUrl}}/workflows/o2c",
+        "body": { "mode": "raw", "raw": "{\"soNumber\":\"SO-2026-0101\",\"invoiceNumber\":\"AR-2026-0101\",\"quantity\":5,\"unitPrice\":400.00}" }
+      }
+    },
+    {
+      "name": "Integrations - Accounting CSV Batch Import",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{jwtToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{apiBaseUrl}}/integrations/accounting-import",
+        "body": { "mode": "raw", "raw": "{\"csv\":\"entry_number,account_code,debit,credit,description\\nJE-IMP-1,1000,500,0,Cash\\nJE-IMP-1,4000,0,500,Sales\"}" }
+      }
+    },
+    {
+      "name": "Approvals - Pending Queue",
+      "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}" }], "url": "{{apiBaseUrl}}/approvals/queue" }
     },
     {
       "name": "FastAPI - Validate Balanced Journal",
@@ -48,10 +80,7 @@
           { "key": "Content-Type", "value": "application/json" }
         ],
         "url": "{{financeBaseUrl}}/finance/validate-journal",
-        "body": {
-          "mode": "raw",
-          "raw": "{\"entry_number\":\"JE-001\",\"entry_date\":\"2026-11-29\",\"period_code\":\"2026-11\",\"period_status\":\"OPEN\",\"accounts\":[{\"account_code\":\"1400\",\"account_name\":\"Inventory\",\"account_type\":\"ASSET\"},{\"account_code\":\"2100\",\"account_name\":\"GRNI\",\"account_type\":\"LIABILITY\"}],\"lines\":[{\"line_number\":1,\"account_code\":\"1400\",\"debit\":\"1000.00\"},{\"line_number\":2,\"account_code\":\"2100\",\"credit\":\"1000.00\"}]}"
-        }
+        "body": { "mode": "raw", "raw": "{\"entry_number\":\"JE-001\",\"entry_date\":\"2026-11-29\",\"period_code\":\"2026-11\",\"period_status\":\"OPEN\",\"accounts\":[{\"account_code\":\"1400\",\"account_name\":\"Inventory\",\"account_type\":\"ASSET\"},{\"account_code\":\"2100\",\"account_name\":\"GRNI\",\"account_type\":\"LIABILITY\"}],\"lines\":[{\"line_number\":1,\"account_code\":\"1400\",\"debit\":\"1000.00\"},{\"line_number\":2,\"account_code\":\"2100\",\"credit\":\"1000.00\"}]}" }
       }
     },
     {
@@ -63,10 +92,7 @@
           { "key": "Content-Type", "value": "application/json" }
         ],
         "url": "{{financeBaseUrl}}/reports/consolidated",
-        "body": {
-          "mode": "raw",
-          "raw": "{\"organization_code\":\"EX-CORP\",\"period_code\":\"2026-11\",\"revenue\":\"1250000.00\",\"cogs\":\"710000.00\",\"operating_expenses\":\"240000.00\",\"accounts_receivable\":\"185000.00\",\"accounts_payable\":\"112000.00\",\"inventory_value\":\"320000.00\",\"cash_balance\":\"490000.00\",\"po_count\":120,\"po_on_time_count\":114,\"so_count\":210,\"so_fulfilled_count\":203}"
-        }
+        "body": { "mode": "raw", "raw": "{\"organization_code\":\"EX-CORP\",\"period_code\":\"2026-11\",\"revenue\":\"1250000.00\",\"cogs\":\"710000.00\",\"operating_expenses\":\"240000.00\",\"accounts_receivable\":\"185000.00\",\"accounts_payable\":\"112000.00\",\"inventory_value\":\"320000.00\",\"cash_balance\":\"490000.00\",\"po_count\":120,\"po_on_time_count\":114,\"so_count\":210,\"so_fulfilled_count\":203}" }
       }
     }
   ]

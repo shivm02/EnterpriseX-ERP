@@ -1,6 +1,6 @@
 FROM node:20-alpine AS builder
 WORKDIR /app
-COPY package.json tsconfig.json next.config.mjs tailwind.config.ts ./
+COPY package.json tsconfig.json next.config.mjs tailwind.config.ts postcss.config.mjs ./
 RUN npm ci || npm install
 COPY src ./src
 RUN npm run build

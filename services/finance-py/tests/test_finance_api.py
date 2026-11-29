@@ -210,5 +210,45 @@ class TestFinanceAndReportingAPI(unittest.TestCase):
         self.assertTrue(r2.json()["cache_hit"])
 
 
+
+
+    def test_tax_inclusive_penny_exact_and_zero_revenue_division(self):
+        # Tax-inclusive 18% GST on 100.00 must preserve grand_total == 100.00
+        res = self.client.post(
+            "/api/v1/finance/calculate-tax",
+            headers=HEADERS,
+            json={
+                "jurisdiction": "IN-GST",
+                "rules": [{"code": "GST18", "rate": "0.18", "inclusive": True}],
+                "lines": [{"line_id": "L1", "quantity": "1", "unit_price": "100.00", "tax_codes": ["GST18"]}],
+            },
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json()["grand_total"], "100.00")
+
+        # Zero revenue / inventory / POs must never raise ZeroDivisionError
+        rep = self.client.post(
+            "/api/v1/reports/consolidated",
+            headers=HEADERS,
+            json={
+                "organization_code": "EX-ZERO",
+                "period_code": "2026-11",
+                "revenue": "0",
+                "cogs": "0",
+                "operating_expenses": "0",
+                "accounts_receivable": "0",
+                "accounts_payable": "0",
+                "inventory_value": "0",
+                "cash_balance": "0",
+                "po_count": 0,
+                "po_on_time_count": 0,
+                "so_count": 0,
+                "so_fulfilled_count": 0,
+            },
+        )
+        self.assertEqual(rep.status_code, 200)
+        self.assertEqual(rep.json()["finance"]["gross_margin_pct"], "0.00")
+        self.assertEqual(rep.json()["inventory"]["days_inventory_outstanding"], "0.00")
+
 if __name__ == "__main__":
     unittest.main()

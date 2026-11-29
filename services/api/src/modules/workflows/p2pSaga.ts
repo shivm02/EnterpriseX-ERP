@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { PoolClient } from "pg";
-import { withTransaction } from "../db/pool";
+import { withTransaction } from "../../db/pool";
 
 export interface P2PWorkflowInput {
   organizationId: string;

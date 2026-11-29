@@ -1,14 +1,14 @@
 openapi: 3.1.0
 info:
   title: EnterpriseX Integrated ERP API
-  version: 1.0.0
+  version: 1.1.0
   description: |
-    Modular REST API covering Finance, Procurement, Inventory, Sales, Invoicing, Approvals,
-    Cross-Module P2P/O2C Workflows, Integrations, and Audit Trail (Assessment 13).
-    All state-changing endpoints require `Authorization: Bearer <jwt>` and support `Idempotency-Key`.
+    Full REST API contract covering Auth, Finance, Procurement, Inventory, Sales, Invoicing,
+    Payments, Approvals, Cross-Module P2P & O2C Sagas, Integrations (EDI/CSV Import/DLQ),
+    Consolidated Reporting, Audit Trail, and 5-Class Incident Diagnostics (Assessment 13).
 servers:
   - url: http://localhost:4000/api/v1
-    description: Local Core Express API
+    description: Core Express ERP API
   - url: http://localhost:8000/api/v1
     description: Internal Python FastAPI Finance & Reporting Service
 components:
@@ -21,97 +21,156 @@ components:
       type: apiKey
       in: header
       name: X-Internal-Token
-  schemas:
-    ErrorResponse:
-      type: object
-      properties:
-        error:
-          type: object
-          properties:
-            code: { type: string }
-            message: { type: string }
-            requestId: { type: string }
-    P2PWorkflowRequest:
-      type: object
-      required: [branchId, departmentId, warehouseId, vendorId, fiscalPeriodId, poNumber, grnNumber, invoiceNumber, externalInvoiceRef, itemId, inventoryAccountId, grniAccountId, apAccountId, quantity, unitCost]
-      properties:
-        branchId: { type: string, format: uuid }
-        departmentId: { type: string, format: uuid }
-        warehouseId: { type: string, format: uuid }
-        vendorId: { type: string, format: uuid }
-        fiscalPeriodId: { type: string, format: uuid }
-        poNumber: { type: string, example: "PO-2026-0042" }
-        grnNumber: { type: string, example: "GRN-2026-0042" }
-        invoiceNumber: { type: string, example: "AP-2026-0042" }
-        externalInvoiceRef: { type: string, example: "VEND-INV-9981" }
-        itemId: { type: string, format: uuid }
-        quantity: { type: number, minimum: 0.0001 }
-        unitCost: { type: number, minimum: 0 }
-        injectFailureAtStep:
-          type: string
-          enum: [APPROVE_PO, POST_GRN_STOCK, MATCH_INVOICE, POST_JOURNAL]
 paths:
+  /auth/login:
+    post:
+      summary: Authenticate user and issue JWT access + refresh tokens
+      responses:
+        "200": { description: Authenticated session }
+        "401": { description: Invalid credentials }
+  /auth/revoke:
+    post:
+      summary: Revoke current JWT session (jti blacklist)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Token revoked }
+  /auth/me:
+    get:
+      summary: Inspect current authenticated principal, scopes, and approval limits
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: AuthContext }
   /finance/accounts:
     get:
       summary: List Chart of Accounts (paginated)
       security: [{ bearerAuth: [] }]
       responses:
         "200": { description: Paginated COA list }
-        "401": { description: Unauthorized }
-        "403": { description: Forbidden }
+  /vendors:
+    get:
+      summary: List Vendors
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Vendor directory }
+    post:
+      summary: Create Vendor
+      security: [{ bearerAuth: [] }]
+      responses:
+        "201": { description: Vendor created }
   /procurement/purchase-orders:
     get:
-      summary: List Purchase Orders scoped by organization
-      description: "State transitions: DRAFT -> PENDING_APPROVAL -> APPROVED -> PARTIALLY_RECEIVED/RECEIVED -> BILLED (or CANCELLED)."
+      summary: List Purchase Orders (DRAFT -> PENDING_APPROVAL -> APPROVED -> RECEIVED -> BILLED | CANCELLED)
       security: [{ bearerAuth: [] }]
       responses:
         "200": { description: Purchase orders list }
-  /workflows/p2p:
-    post:
-      summary: Execute transactional Purchase-to-Pay Saga with automatic compensation
-      description: |
-        State machine: STARTED -> IN_PROGRESS (APPROVE_PO -> POST_GRN_STOCK -> MATCH_INVOICE -> POST_JOURNAL) -> COMPLETED.
-        On any stage failure: COMPENSATING -> COMPENSATED (voids invoice, reverses GRN stock & posts reversing JE, cancels PO).
-      security: [{ bearerAuth: [] }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/P2PWorkflowRequest" }
-      responses:
-        "201": { description: P2P Saga completed atomically }
-        "403": { description: Approval limit or scope exceeded }
-        "409": { description: Stage failure triggered full Saga compensation }
   /inventory/valuation:
     get:
-      summary: Get weighted-average inventory valuation by warehouse and SKU
+      summary: Weighted-average inventory valuation by warehouse and SKU
       security: [{ bearerAuth: [] }]
       responses:
-        "200": { description: Inventory valuation records }
+        "200": { description: Stock balances }
+  /sales/orders:
+    get:
+      summary: List Sales Orders (DRAFT -> CONFIRMED -> FULFILLED -> INVOICED | CANCELLED)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Sales orders list }
+  /invoicing/invoices:
+    get:
+      summary: List AP & AR Invoices (DRAFT -> MATCHED -> POSTED -> PARTIALLY_PAID -> PAID | VOIDED)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Invoice list }
+  /payments:
+    post:
+      summary: Record idempotent AP/AR Payment (blocks overpayment under SERIALIZABLE lock)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "201": { description: Payment posted }
+        "409": { description: Idempotency payload conflict }
+        "422": { description: Overpayment blocked }
+  /approvals/queue:
+    get:
+      summary: List pending monetary approval requests
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Pending approvals }
+  /workflows/p2p:
+    post:
+      summary: Execute transactional Purchase-to-Pay Saga (requires Idempotency-Key)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "201": { description: P2P Saga completed }
+        "403": { description: Approval limit or scope exceeded }
+        "409": { description: Stage failure triggered full Saga compensation or idempotency conflict }
+  /workflows/o2c:
+    post:
+      summary: Execute transactional Order-to-Cash Saga (credit check, stock issue, COGS & AR posting)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "201": { description: O2C Saga completed }
+        "409": { description: Stage failure triggered full Saga compensation }
   /integrations/vendor-webhook:
     post:
       summary: Receive HMAC-SHA256 verified Vendor EDI webhook
       responses:
         "202": { description: Webhook accepted }
         "401": { description: Invalid HMAC signature }
-  /audit/logs:
-    get:
-      summary: Query immutable ERP audit trail
+  /integrations/dispatch-po:
+    post:
+      summary: Dispatch approved PO to Vendor EDI mock with exponential backoff retry
       security: [{ bearerAuth: [] }]
       responses:
-        "200": { description: Append-only audit events }
+        "200": { description: EDI acknowledgement }
+  /integrations/accounting-import:
+    post:
+      summary: Validate & import accounting CSV batch with imbalance quarantine
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Import report }
+        "422": { description: All entries quarantined }
+  /integrations/dlq/replay:
+    post:
+      summary: Re-queue DEAD_LETTER outbox events for controlled recovery
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Replayed count }
+  /reporting/consolidated:
+    post:
+      summary: Consolidated Finance, Inventory, Procurement & Sales KPIs (proxied to FastAPI)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Consolidated KPI report }
+  /audit/logs:
+    get:
+      summary: Query append-only audit trail
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Audit log entries }
   /finance/validate-journal:
     post:
       summary: "[FastAPI] Validate double-entry journal & compute SHA-256 fingerprint"
       security: [{ internalToken: [] }]
       responses:
         "200": { description: Validation result }
-  /reports/consolidated:
+  /finance/calculate-tax:
     post:
-      summary: "[FastAPI] Compute consolidated Finance, Inventory, Procurement & Sales KPIs"
+      summary: "[FastAPI] Configurable exclusive/inclusive/compound Decimal tax engine"
       security: [{ internalToken: [] }]
       responses:
-        "200": { description: Consolidated KPI report }
+        "200": { description: Tax breakdown }
+  /finance/reconcile:
+    post:
+      summary: "[FastAPI] Deterministic GL-to-Bank/Subledger reconciliation"
+      security: [{ internalToken: [] }]
+      responses:
+        "200": { description: Reconciliation report }
+  /finance/export-trial-balance:
+    post:
+      summary: "[FastAPI] Deterministic CSV/JSON Trial Balance export with SHA-256 digest"
+      security: [{ internalToken: [] }]
+      responses:
+        "200": { description: Export payload }
   /incidents/diagnose:
     post:
       summary: "[FastAPI] Run 5-class ERP incident diagnostics"
