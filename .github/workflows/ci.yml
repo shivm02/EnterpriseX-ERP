@@ -1,0 +1,102 @@
+name: EnterpriseX ERP CI Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  # 1. Static checks & secret scanning (runs first)
+  security-and-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check for accidental secrets in repo
+        run: |
+          if grep -rnE "(AKIA[0-9A-Z]{16}|-----BEGIN (RSA|EC|PRIVATE) KEY-----)" apps services db infra; then
+            echo "Potential secret detected!" >&2
+            exit 1
+          fi
+      - name: Verify migration sequence monotonicity
+        run: |
+          python3 -c "
+          import glob, os
+          files = sorted(os.path.basename(f) for f in glob.glob('db/migrations/*.sql'))
+          nums = [int(f.split('_')[0]) for f in files]
+          assert nums == list(range(1, len(nums) + 1)), f'Non-sequential migrations: {files}'
+          print('Migration sequence verified:', files)
+          "
+
+  # 2. Database migration & seed verification
+  migration-check:
+    needs: [security-and-lint]
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: enterprisex_ci
+          POSTGRES_USER: ci_user
+          POSTGRES_PASSWORD: ci_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run migrations & synthetic seed
+        env:
+          DATABASE_URL: postgresql://ci_user:ci_password@localhost:5432/enterprisex_ci
+        run: |
+          chmod +x db/scripts/migrate.sh
+          ./db/scripts/migrate.sh
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/seeds/001_synthetic_seed.sql
+          # Re-run to verify idempotency
+          ./db/scripts/migrate.sh
+
+  # 3. Python FastAPI Finance & Reporting Tests + Benchmarks
+  finance-py-tests:
+    needs: [security-and-lint]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies & run pytest
+        working-directory: services/finance-py
+        run: |
+          pip install -r requirements.txt
+          pytest -v --cov=app
+          python3 app/benchmarks/benchmark_finance.py
+
+  # 4. Core Express API Unit & Integration Tests
+  api-tests:
+    needs: [migration-check]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Run Node domain invariant tests
+        working-directory: services/api
+        run: node --test tests/unit/domain-invariants.test.mjs
+
+  # 5. OpenAPI Contract Validation
+  contract-check:
+    needs: [api-tests, finance-py-tests]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate OpenAPI YAML syntax
+        run: |
+          python3 -c "import yaml; doc = yaml.safe_load(open('docs/OPENAPI.yaml')); assert doc['openapi'].startswith('3.'); print('OpenAPI valid:', doc['info']['title'])"

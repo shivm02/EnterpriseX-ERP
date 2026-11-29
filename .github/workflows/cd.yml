@@ -1,0 +1,39 @@
+name: EnterpriseX ERP CD Pipeline
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target deployment environment"
+        required: true
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - production
+
+jobs:
+  build-and-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Docker Compose configurations
+        run: |
+          docker compose -f docker-compose.yml config -q
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml config -q
+
+  deploy:
+    needs: [build-and-verify]
+    runs-on: ubuntu-latest
+    environment: ${{ github.event.inputs.environment || 'staging' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pre-deployment backup & controlled migration gate
+        run: |
+          echo "1. Execute db/scripts/backup.sh on target host"
+          echo "2. Execute db/scripts/migrate.sh with checksum verification"
+          echo "3. Deploy containers with docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build"
+          echo "4. Verify /health/ready and /metrics on API and FastAPI services"

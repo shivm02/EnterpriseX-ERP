@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Builds
+apps/web/.next/
+apps/web/out/
+services/api/dist/
+coverage/
+playwright-report/
+test-results/
+
+# Secrets & local env
+.env
+.env.local
+.env.staging
+.env.production
+*.pem
+*.key
+
+# Runtime artifacts
+*.log
+backups/*.sql.gz
+var/
+.DS_Store

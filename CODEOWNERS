@@ -1,0 +1,13 @@
+# EnterpriseX Domain Governance - CODEOWNERS (Assessment 10)
+# Require domain-owner review for schema migrations, security, finance logic, and infra.
+
+*                                   @enterprisex/erp-maintainers
+/db/migrations/                     @enterprisex/db-architects @enterprisex/finance-leads
+/services/api/src/middleware/       @enterprisex/security-team
+/services/api/src/modules/finance/  @enterprisex/finance-leads
+/services/api/src/modules/workflows/ @enterprisex/core-platform @enterprisex/finance-leads
+/services/finance-py/               @enterprisex/finance-leads @enterprisex/data-eng
+/apps/web/                          @enterprisex/frontend-leads
+/.github/workflows/                 @enterprisex/devops-leads
+/infra/                             @enterprisex/devops-leads @enterprisex/security-team
+/docs/OPENAPI.yaml                  @enterprisex/api-governance
